@@ -9,12 +9,12 @@
 # Ce que ça fait (sans toucher à l'image MA) :
 #   1. récupère tes traductions françaises du quiz depuis Lokalise ;
 #   2. serveur : copie le fr.json de MA et y ajoute les textes du quiz ;
-#   3. interface : reconstruit l'interface de MA 2.11.0b11 (frontend 2.17.381) avec ces textes,
+#   3. interface : reconstruit l'interface de MA 2.11.0b12 (frontend 2.17.385) avec ces textes,
 #      dans un conteneur Node jetable ;
 #   4. affiche les deux lignes à ajouter au docker-compose.yml de ~/ma-beta.
 set -e
 MA=${MA_CONTAINER:-ma-beta}
-FRONTEND_TAG=${FRONTEND_TAG:-2.17.381}
+FRONTEND_TAG=${FRONTEND_TAG:-2.17.385}
 cd "$(dirname "$0")"
 DIR=$(pwd)
 
@@ -30,18 +30,16 @@ python3 - "$DIR/fr_server_original.json" "$DIR/quiz_fr_server.json" "$DIR/fr_ser
 import json, sys
 base = json.load(open(sys.argv[1], encoding="utf-8"))
 add = json.load(open(sys.argv[2], encoding="utf-8"))
-for key, text in add.items():
-    node = base
-    parts = key.split(".")
-    for p in parts[:-1]:
-        node = node.setdefault(p, {})
-    node[parts[-1]] = text
-json.dump(base, open(sys.argv[3], "w", encoding="utf-8"), ensure_ascii=False, indent=4)
+# the server reads a flat {"a.b.c": text} file and ignores nested objects
+base = {k: v for k, v in base.items() if isinstance(v, str)}
+base.update(add)
+json.dump(base, open(sys.argv[3], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 print(f"  {len(add)} texte(s) ajoutés au fr.json du serveur")
 PY
 
 echo "== 3. Interface (quelques minutes)"
-if [ ! -d frontend-src ]; then
+if [ "$(git -C frontend-src describe --tags 2>/dev/null)" != "$FRONTEND_TAG" ]; then
+  rm -rf frontend-src
   git clone -q --depth 1 -b "$FRONTEND_TAG" https://github.com/music-assistant/frontend frontend-src
 fi
 git -C frontend-src checkout -q -- src/translations/fr.json
